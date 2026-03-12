@@ -15,7 +15,7 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   String? _currentSessionId;
 
   GameBloc(this._gameRepository, this._storage)
-      : super(GameState.initial().copyWith(
+      : super(const GameState.initial().copyWith(
           highScore: 0, // loaded async below
           speed: GameConstants.initialSpeed,
         )) {
@@ -25,6 +25,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
     on<GameOverEvent>(_onGameOver);
     on<UpdateScoreEvent>(_onUpdateScore);
     on<CollectCoinEvent>(_onCollectCoin);
+    on<NearMissEvent>(_onNearMiss);
+    on<HideNearMissPopupEvent>(_onHideNearMissPopup);
     on<RestartGameEvent>(_onRestartGame);
   }
 
@@ -38,6 +40,8 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       city: event.city,
       highScore: highScore,
       speed: GameConstants.initialSpeed,
+      nitroLevel: GameConstants.nitroMax,
+      gear: 1,
     ));
 
     try {
@@ -102,7 +106,26 @@ class GameBloc extends Bloc<GameEvent, GameState> {
       coins: event.coins,
       distance: event.distance,
       speed: event.speed,
+      nitroLevel: event.nitroLevel,
+      gear: event.gear,
     ));
+  }
+
+  Future<void> _onNearMiss(NearMissEvent event, Emitter<GameState> emit) async {
+    emit(state.copyWith(
+      score: state.score + event.bonusPoints,
+      nearMissStreak: event.streak,
+      showNearMissPopup: true,
+      nearMissBonusPoints: event.bonusPoints,
+    ));
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (!emit.isDone) {
+      emit(state.copyWith(showNearMissPopup: false));
+    }
+  }
+
+  void _onHideNearMissPopup(HideNearMissPopupEvent event, Emitter<GameState> emit) {
+    emit(state.copyWith(showNearMissPopup: false));
   }
 
   void _onCollectCoin(CollectCoinEvent event, Emitter<GameState> emit) {
@@ -110,9 +133,11 @@ class GameBloc extends Bloc<GameEvent, GameState> {
   }
 
   void _onRestartGame(RestartGameEvent event, Emitter<GameState> emit) {
-    emit(GameState.initial().copyWith(
+    emit(const GameState.initial().copyWith(
       city: state.city,
       highScore: _storage.highScore,
+      nitroLevel: GameConstants.nitroMax,
+      gear: 1,
     ));
   }
 }

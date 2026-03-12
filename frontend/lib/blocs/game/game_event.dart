@@ -39,14 +39,18 @@ class UpdateScoreEvent extends GameEvent {
   final int coins;
   final double distance;
   final double speed;
+  final double nitroLevel;
+  final int gear;
   const UpdateScoreEvent({
     required this.score,
     required this.coins,
     required this.distance,
     required this.speed,
+    required this.nitroLevel,
+    required this.gear,
   });
   @override
-  List<Object?> get props => [score, coins, distance, speed];
+  List<Object?> get props => [score, coins, distance, speed, nitroLevel, gear];
 }
 
 class CollectCoinEvent extends GameEvent {
@@ -54,6 +58,18 @@ class CollectCoinEvent extends GameEvent {
   const CollectCoinEvent(this.totalCoins);
   @override
   List<Object?> get props => [totalCoins];
+}
+
+class NearMissEvent extends GameEvent {
+  final int bonusPoints;
+  final int streak;
+  const NearMissEvent({required this.bonusPoints, required this.streak});
+  @override
+  List<Object?> get props => [bonusPoints, streak];
+}
+
+class HideNearMissPopupEvent extends GameEvent {
+  const HideNearMissPopupEvent();
 }
 
 class RestartGameEvent extends GameEvent {

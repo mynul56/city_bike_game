@@ -8,6 +8,7 @@ import '../../blocs/game/game_event.dart';
 import '../../blocs/game/game_state.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
+import '../../core/constants/game_constants.dart';
 import '../../core/router/app_router.dart';
 import '../../game/city_bike_game.dart';
 import '../../widgets/buttons/primary_button.dart';
@@ -34,12 +35,14 @@ class _GameScreenState extends State<GameScreen> {
 
     _game = CityBikeGame(
       city: widget.city,
-      onScoreUpdate: (score, coins, distance, speed) {
+      onScoreUpdate: (score, coins, distance, speed, nitro, gear) {
         gameBloc.add(UpdateScoreEvent(
           score: score,
           coins: coins,
           distance: distance,
           speed: speed,
+          nitroLevel: nitro,
+          gear: gear,
         ));
       },
       onGameOver: (score, coins, distance) {
@@ -51,6 +54,9 @@ class _GameScreenState extends State<GameScreen> {
       },
       onCoinCollected: (totalCoins) {
         gameBloc.add(CollectCoinEvent(totalCoins));
+      },
+      onNearMiss: (bonusPoints, streak) {
+        gameBloc.add(NearMissEvent(bonusPoints: bonusPoints, streak: streak));
       },
     );
 
@@ -77,6 +83,7 @@ class _GameScreenState extends State<GameScreen> {
         _game.swipeDown();
       }
     }
+    _swipeStart = null;
   }
 
   @override
@@ -99,31 +106,103 @@ class _GameScreenState extends State<GameScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Game canvas with swipe gesture wrapper
+            // ── Game canvas with swipe controls ─────────────────────────
             GestureDetector(
               onPanStart: (d) => _swipeStart = d.globalPosition,
               onPanEnd: (d) {
                 if (_swipeStart == null) return;
-                final delta = d.globalPosition - _swipeStart!;
-                _handleSwipe(delta);
-                _swipeStart = null;
+                _handleSwipe(d.globalPosition - _swipeStart!);
               },
               child: GameWidget(game: _game),
             ),
 
-            // HUD overlay
+            // ── HUD overlay ──────────────────────────────────────────────
             BlocBuilder<GameBloc, GameState>(
-              buildWhen: (prev, curr) => prev.score != curr.score || prev.coins != curr.coins || prev.speed != curr.speed,
+              buildWhen: (prev, curr) =>
+                  prev.score != curr.score ||
+                  prev.coins != curr.coins ||
+                  prev.speed != curr.speed ||
+                  prev.nitroLevel != curr.nitroLevel ||
+                  prev.gear != curr.gear ||
+                  prev.showNearMissPopup != curr.showNearMissPopup,
               builder: (context, state) => GameHud(
                 score: state.score,
                 coins: state.coins,
                 speedFormatted: state.speedFormatted,
+                nitroLevel: state.nitroLevel,
+                gear: state.gear,
+                showNearMiss: state.showNearMissPopup,
+                nearMissPoints: state.nearMissBonusPoints,
+                nearMissStreak: state.nearMissStreak,
                 onPause: () {
                   _game.pauseGame();
                   context.read<GameBloc>().add(const PauseGameEvent());
                   _showPauseDialog(context);
                 },
               ),
+            ),
+
+            // ── NITRO button (bottom-right, hold to activate) ────────────
+            BlocBuilder<GameBloc, GameState>(
+              buildWhen: (prev, curr) => prev.nitroLevel != curr.nitroLevel,
+              builder: (context, state) {
+                final hasNitro = state.nitroLevel >= GameConstants.nitroMinToActivate;
+                return Positioned(
+                  bottom: 18,
+                  right: 20,
+                  child: GestureDetector(
+                    onTapDown: (_) => _game.activateNitro(true),
+                    onTapUp: (_) => _game.activateNitro(false),
+                    onTapCancel: () => _game.activateNitro(false),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 120),
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: hasNitro
+                            ? const RadialGradient(
+                                colors: [Color(0xFF00E5FF), Color(0xFF006494)],
+                              )
+                            : const RadialGradient(
+                                colors: [Color(0xFF444444), Color(0xFF222222)],
+                              ),
+                        border: Border.all(
+                          color: hasNitro ? AppColors.accent.withOpacity(0.8) : Colors.white12,
+                          width: 2,
+                        ),
+                        boxShadow: hasNitro
+                            ? [
+                                BoxShadow(
+                                  color: AppColors.accent.withOpacity(0.5),
+                                  blurRadius: 18,
+                                  spreadRadius: 2,
+                                ),
+                              ]
+                            : [],
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.bolt_rounded,
+                            color: hasNitro ? Colors.white : Colors.white30,
+                            size: 28,
+                          ),
+                          Text(
+                            'NITRO',
+                            style: AppTextStyles.labelSmall.copyWith(
+                              color: hasNitro ? Colors.white : Colors.white30,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ],
         ),
@@ -138,7 +217,7 @@ class _GameScreenState extends State<GameScreen> {
       builder: (_) => AlertDialog(
         backgroundColor: AppColors.cardBg,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('PAUSED', style: AppTextStyles.headlineLarge),
+        title: const Text('PAUSED', style: AppTextStyles.headlineLarge),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

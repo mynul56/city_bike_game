@@ -11,6 +11,11 @@ class GameState extends Equatable {
   final double speed;
   final int highScore;
   final bool isBoosting;
+  final double nitroLevel;
+  final int gear;
+  final int nearMissStreak;
+  final bool showNearMissPopup;
+  final int nearMissBonusPoints;
 
   const GameState({
     this.status = GameStatus.idle,
@@ -18,9 +23,14 @@ class GameState extends Equatable {
     this.score = 0,
     this.coins = 0,
     this.distance = 0,
-    this.speed = 200,
+    this.speed = 280,
     this.highScore = 0,
     this.isBoosting = false,
+    this.nitroLevel = 100.0,
+    this.gear = 1,
+    this.nearMissStreak = 0,
+    this.showNearMissPopup = false,
+    this.nearMissBonusPoints = 0,
   });
 
   const GameState.initial() : this();
@@ -39,6 +49,11 @@ class GameState extends Equatable {
     double? speed,
     int? highScore,
     bool? isBoosting,
+    double? nitroLevel,
+    int? gear,
+    int? nearMissStreak,
+    bool? showNearMissPopup,
+    int? nearMissBonusPoints,
   }) =>
       GameState(
         status: status ?? this.status,
@@ -49,6 +64,11 @@ class GameState extends Equatable {
         speed: speed ?? this.speed,
         highScore: highScore ?? this.highScore,
         isBoosting: isBoosting ?? this.isBoosting,
+        nitroLevel: nitroLevel ?? this.nitroLevel,
+        gear: gear ?? this.gear,
+        nearMissStreak: nearMissStreak ?? this.nearMissStreak,
+        showNearMissPopup: showNearMissPopup ?? this.showNearMissPopup,
+        nearMissBonusPoints: nearMissBonusPoints ?? this.nearMissBonusPoints,
       );
 
   /// Formatted distance string e.g. "1.23 km"
@@ -59,5 +79,19 @@ class GameState extends Equatable {
   String get speedFormatted => '${(speed * 0.036).toStringAsFixed(0)} km/h';
 
   @override
-  List<Object?> get props => [status, city, score, coins, distance, speed, highScore, isBoosting];
+  List<Object?> get props => [
+        status,
+        city,
+        score,
+        coins,
+        distance,
+        speed,
+        highScore,
+        isBoosting,
+        nitroLevel,
+        gear,
+        nearMissStreak,
+        showNearMissPopup,
+        nearMissBonusPoints,
+      ];
 }

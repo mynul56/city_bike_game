@@ -17,15 +17,21 @@ class PlayerBike extends PositionComponent with CollisionCallbacks, HasGameRef<C
   bool _isTransitioning = false;
   double _transitionProgress = 0;
 
-  // Boost state
-  bool _isBoosting = false;
-  double _boostTimer = 0;
+  // Nitro
+  bool _nitroActive = false;
+  double _nitroFlameTime = 0;
 
-  // Visual wobble
-  double _wobbleAngle = 0;
+  // Lean during lane change (up to ~22°)
+  double _leanAngle = 0;
+
+  // Wobble
   double _wobbleTime = 0;
 
+  // Near-miss yellow flash (0 → 1 intensity, fades out)
+  double _nearMissFlash = 0;
+
   static const double _transitionDuration = GameConstants.laneTransitionDuration;
+  static const double _maxLean = 0.38; // radians ≈ 22°
 
   PlayerBike({
     required double startX,
@@ -49,81 +55,210 @@ class PlayerBike extends PositionComponent with CollisionCallbacks, HasGameRef<C
     ));
   }
 
+  // ── Public API ─────────────────────────────────────────────────────────────
+  void setNitroActive(bool active) => _nitroActive = active;
+
+  void triggerNearMissFlash() => _nearMissFlash = 1.0;
+
+  // ── Rendering ─────────────────────────────────────────────────────────────
   @override
   void render(Canvas canvas) {
-    final bodyPaint = Paint()..color = _isBoosting ? const Color(0xFFFF6F00) : const Color(0xFFFF3D00);
+    _drawNitroExhaust(canvas);
+    _drawBikeBody(canvas);
+    if (_nearMissFlash > 0) _drawNearMissGlow(canvas);
+  }
 
-    // Bike body
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.x * 0.2, size.y * 0.1, size.x * 0.6, size.y * 0.8),
-        const Radius.circular(6),
-      ),
-      bodyPaint,
-    );
-
-    // Handlebar
-    final metalPaint = Paint()..color = const Color(0xFF9E9E9E);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.x * 0.05, size.y * 0.12, size.x * 0.9, size.y * 0.08),
-        const Radius.circular(4),
-      ),
-      metalPaint,
-    );
-
-    // Wheels
-    final wheelPaint = Paint()..color = const Color(0xFF1A1A1A);
-    canvas.drawCircle(Offset(size.x * 0.5, size.y * 0.13), 9, wheelPaint);
-    canvas.drawCircle(Offset(size.x * 0.5, size.y * 0.87), 9, wheelPaint);
-
-    // Headlight glow
-    final headPaint = Paint()
-      ..color = const Color(0xFFFFFF88)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 6);
-    canvas.drawCircle(Offset(size.x * 0.5, size.y * 0.06), 4, headPaint);
-
-    // Boost trail
-    if (_isBoosting) {
-      final trailPaint = Paint()
-        ..color = const Color(0x88FF6F00)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 12);
-      canvas.drawRect(
-        Rect.fromLTWH(size.x * 0.1, size.y * 0.85, size.x * 0.8, size.y * 0.3),
-        trailPaint,
+  void _drawNitroExhaust(Canvas canvas) {
+    final w = size.x;
+    final h = size.y;
+    if (_nitroActive) {
+      // Animated nitro flame — elongated teardrop below bike
+      final flameLen = h * 0.5 + sin(_nitroFlameTime * 18) * h * 0.1;
+      final outerPaint = Paint()
+        ..shader = const LinearGradient(
+          colors: [
+            Color(0x00FF6600),
+            Color(0xAAFF8800),
+            Color(0xEEFFDD00),
+          ],
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+        ).createShader(Rect.fromLTWH(w * 0.15, h, w * 0.7, flameLen))
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 9);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(w * 0.5, h + flameLen * 0.38), width: w * 0.52, height: flameLen),
+        outerPaint,
       );
+      // Inner white-hot core
+      final innerPaint = Paint()
+        ..color = const Color(0xBBFFFFFF)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 5);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(w * 0.5, h + flameLen * 0.15), width: w * 0.22, height: flameLen * 0.38),
+        innerPaint,
+      );
+    } else {
+      // Normal exhaust haze at speed
+      final speedRatio = gameRef.gameSpeed / GameConstants.maxSpeed;
+      if (speedRatio > 0.25) {
+        final hazePaint = Paint()
+          ..color = Color.fromRGBO(180, 180, 210, (speedRatio * 0.35).clamp(0, 0.35))
+          ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 8);
+        canvas.drawCircle(Offset(w * 0.5, h * 1.06), 7, hazePaint);
+      }
     }
   }
 
+  void _drawBikeBody(Canvas canvas) {
+    final w = size.x;
+    final h = size.y;
+
+    final bikeColor = _nitroActive ? const Color(0xFFFF8C00) : const Color(0xFFE53935);
+    final accentColor = _nitroActive ? const Color(0xFFFFDD00) : const Color(0xFFFFF176);
+
+    final bodyPaint = Paint()..color = bikeColor;
+
+    // ── Lower fairing
+    final lowerPath = Path()
+      ..moveTo(w * 0.12, h * 0.54)
+      ..lineTo(w * 0.04, h * 0.90)
+      ..lineTo(w * 0.96, h * 0.90)
+      ..lineTo(w * 0.88, h * 0.54)
+      ..close();
+    canvas.drawPath(lowerPath, bodyPaint);
+
+    // ── Upper fairing (sport-bike nose)
+    final upperPath = Path()
+      ..moveTo(w * 0.22, h * 0.07)
+      ..lineTo(w * 0.06, h * 0.27)
+      ..lineTo(w * 0.12, h * 0.54)
+      ..lineTo(w * 0.88, h * 0.54)
+      ..lineTo(w * 0.94, h * 0.27)
+      ..lineTo(w * 0.78, h * 0.07)
+      ..close();
+    canvas.drawPath(upperPath, bodyPaint);
+
+    // ── Headlight / visor
+    final visorPaint = Paint()..color = _nitroActive ? const Color(0xAA00EFFF) : const Color(0x8880DEEA);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(w * 0.26, h * 0.055, w * 0.48, h * 0.17),
+        topLeft: const Radius.circular(7),
+        topRight: const Radius.circular(7),
+        bottomLeft: const Radius.circular(2),
+        bottomRight: const Radius.circular(2),
+      ),
+      visorPaint,
+    );
+    // visor glare
+    final glarePaint = Paint()
+      ..color = Colors.white.withOpacity(0.4)
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(w * 0.31, h * 0.08), Offset(w * 0.33, h * 0.21), glarePaint);
+
+    // ── Headlight glow
+    final headPaint = Paint()
+      ..color = _nitroActive ? const Color(0xFFFFFF88) : const Color(0xFFFFEE55)
+      ..maskFilter = MaskFilter.blur(BlurStyle.outer, _nitroActive ? 14 : 9);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w * 0.5, h * 0.038), width: w * 0.36, height: h * 0.065),
+      headPaint,
+    );
+
+    // ── Racing stripe
+    final stripePaint = Paint()..color = accentColor;
+    canvas.drawRect(Rect.fromLTWH(w * 0.44, h * 0.27, w * 0.12, h * 0.26), stripePaint);
+
+    // ── Rider silhouette (helmet + crouched body)
+    final riderPaint = Paint()..color = const Color(0xFF1A1A1A);
+    // Helmet
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w * 0.5, h * 0.175), width: w * 0.50, height: h * 0.19),
+      riderPaint,
+    );
+    // Visor band on helmet
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.28, h * 0.15, w * 0.44, h * 0.04),
+      Paint()..color = const Color(0xFF333333),
+    );
+    // Crouched body
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.17, h * 0.255, w * 0.66, h * 0.27),
+        const Radius.circular(4),
+      ),
+      riderPaint,
+    );
+
+    // ── Wheels with rims
+    final wheelPaint = Paint()..color = const Color(0xFF1A1A1A);
+    final rimPaint = Paint()
+      ..color = const Color(0xFF757575)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    // Front
+    canvas.drawCircle(Offset(w * 0.5, h * 0.095), 9, wheelPaint);
+    canvas.drawCircle(Offset(w * 0.5, h * 0.095), 5.5, rimPaint);
+    // Rear
+    canvas.drawCircle(Offset(w * 0.5, h * 0.905), 11, wheelPaint);
+    canvas.drawCircle(Offset(w * 0.5, h * 0.905), 7, rimPaint);
+
+    // ── Tail lights
+    final tailPaint = Paint()
+      ..color = const Color(0xFFFF1744)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 5);
+    canvas.drawRect(Rect.fromLTWH(w * 0.08, h * 0.85, w * 0.22, h * 0.055), tailPaint);
+    canvas.drawRect(Rect.fromLTWH(w * 0.70, h * 0.85, w * 0.22, h * 0.055), tailPaint);
+  }
+
+  void _drawNearMissGlow(Canvas canvas) {
+    final glowPaint = Paint()
+      ..color = Color.fromRGBO(255, 230, 0, _nearMissFlash * 0.85)
+      ..maskFilter = MaskFilter.blur(BlurStyle.outer, 22 * _nearMissFlash);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(-5, -5, size.x + 10, size.y + 10),
+        const Radius.circular(8),
+      ),
+      glowPaint,
+    );
+  }
+
+  // ── Update ────────────────────────────────────────────────────────────────
   @override
   void update(double dt) {
     super.update(dt);
 
-    // Smooth lane transition
+    // Smooth lane transition with lean
     if (_isTransitioning) {
       _transitionProgress = (_transitionProgress + dt / _transitionDuration).clamp(0.0, 1.0);
       final t = _easeInOut(_transitionProgress);
       position.x = _startX + (_targetX - _startX) * t;
+      // Lean peaks mid-transition
+      final direction = (_targetX - _startX).sign;
+      _leanAngle = direction * _maxLean * sin(_transitionProgress * pi);
       if (_transitionProgress >= 1.0) {
         position.x = _targetX;
         _isTransitioning = false;
+        _leanAngle = 0;
       }
+    } else {
+      _leanAngle *= 0.82; // spring back to upright
     }
 
-    // Boost timer
-    if (_isBoosting) {
-      _boostTimer -= dt;
-      if (_boostTimer <= 0) _isBoosting = false;
-    }
+    if (_nitroActive) _nitroFlameTime += dt;
 
-    // Subtle wobble
+    if (_nearMissFlash > 0) _nearMissFlash = (_nearMissFlash - dt * 3.5).clamp(0, 1);
+
+    // Subtle wobble — less at higher speeds (more stable)
     _wobbleTime += dt;
-    _wobbleAngle = sin(_wobbleTime * 4) * 0.015;
-    angle = _wobbleAngle;
+    final speedRatio = gameRef.gameSpeed / GameConstants.maxSpeed;
+    final wobbleAmp = (0.012 * (1.0 - speedRatio * 0.6)).clamp(0.003, 0.012);
+    angle = _leanAngle + sin(_wobbleTime * 5) * wobbleAmp;
   }
 
   // ── Public controls ───────────────────────────────────────────────────────
-
   void moveLeft() {
     if (_laneIndex > 0 && !_isTransitioning) {
       _laneIndex--;
@@ -138,23 +273,17 @@ class PlayerBike extends PositionComponent with CollisionCallbacks, HasGameRef<C
     }
   }
 
-  void activateBoost() {
-    _isBoosting = true;
-    _boostTimer = GameConstants.boostDuration;
-  }
+  // Legacy — kept for API compatibility
+  void activateBoost() {}
 
   // ── Collision ─────────────────────────────────────────────────────────────
-
   @override
   void onCollisionStart(Set<Vector2> intersectionPoints, PositionComponent other) {
     super.onCollisionStart(intersectionPoints, other);
-    if (other is TrafficVehicle) {
-      onCrash();
-    }
+    if (other is TrafficVehicle) onCrash();
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
-
   void _beginTransition(double targetX) {
     _startX = position.x;
     _targetX = targetX;
@@ -164,9 +293,10 @@ class PlayerBike extends PositionComponent with CollisionCallbacks, HasGameRef<C
 
   double _laneXFor(int index) {
     final roadLeft = (gameRef.size.x - GameConstants.roadWidth) / 2;
-    final laneWidth = GameConstants.roadWidth / GameConstants.laneCount;
+    const laneWidth = GameConstants.roadWidth / GameConstants.laneCount;
     return roadLeft + laneWidth * index + laneWidth / 2;
   }
 
   double _easeInOut(double t) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
+

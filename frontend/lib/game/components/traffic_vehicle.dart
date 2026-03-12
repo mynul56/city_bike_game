@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:flutter/material.dart';
@@ -5,7 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/game_constants.dart';
 import '../city_bike_game.dart';
 
-enum VehicleType { car, truck, bus, taxi }
+enum VehicleType { car, truck, bus, taxi, police }
 
 class TrafficVehicle extends PositionComponent with CollisionCallbacks, HasGameRef<CityBikeGame> {
   final VehicleType type;
@@ -18,7 +20,10 @@ class TrafficVehicle extends PositionComponent with CollisionCallbacks, HasGameR
     VehicleType.truck: Color(0xFF558B2F),
     VehicleType.bus: Color(0xFFE65100),
     VehicleType.taxi: Color(0xFFF9A825),
+    VehicleType.police: Color(0xFF0D1B2A),
   };
+
+  double _lightPhase = 0;
 
   TrafficVehicle({
     required this.lane,
@@ -41,6 +46,8 @@ class TrafficVehicle extends PositionComponent with CollisionCallbacks, HasGameR
       case VehicleType.bus:
         return Vector2(GameConstants.busWidth, GameConstants.busHeight);
       case VehicleType.taxi:
+        return Vector2(GameConstants.carWidth, GameConstants.carHeight);
+      case VehicleType.police:
         return Vector2(GameConstants.carWidth, GameConstants.carHeight);
     }
   }
@@ -93,11 +100,32 @@ class TrafficVehicle extends PositionComponent with CollisionCallbacks, HasGameR
       final stripePaint = Paint()..color = const Color(0xFF212121);
       canvas.drawRect(Rect.fromLTWH(0, size.y * 0.45, size.x, size.y * 0.08), stripePaint);
     }
+
+    // Police: siren light bar + alternating R/B strobe
+    if (type == VehicleType.police) {
+      // Light bar base
+      final barPaint = Paint()..color = const Color(0xFF263238);
+      canvas.drawRect(Rect.fromLTWH(size.x * 0.1, size.y * 0.03, size.x * 0.8, size.y * 0.065), barPaint);
+      // Alternating strobe (red left, blue right — swapping each phase)
+      final isRedLeft = sin(_lightPhase) > 0;
+      final redPaint = Paint()
+        ..color = isRedLeft ? const Color(0xFFFF1744) : const Color(0xFF2979FF)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 6);
+      final bluePaint = Paint()
+        ..color = isRedLeft ? const Color(0xFF2979FF) : const Color(0xFFFF1744)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 6);
+      canvas.drawRect(Rect.fromLTWH(size.x * 0.12, size.y * 0.035, size.x * 0.34, size.y * 0.055), redPaint);
+      canvas.drawRect(Rect.fromLTWH(size.x * 0.54, size.y * 0.035, size.x * 0.34, size.y * 0.055), bluePaint);
+      // Police stripe
+      final stripePaint = Paint()..color = const Color(0xCCFFFFFF);
+      canvas.drawRect(Rect.fromLTWH(0, size.y * 0.44, size.x, size.y * 0.06), stripePaint);
+    }
   }
 
   @override
   void update(double dt) {
     super.update(dt);
+    if (type == VehicleType.police) _lightPhase += dt * 8.0; // fast strobe
     position.y += speed * dt;
 
     // Remove when off-screen
