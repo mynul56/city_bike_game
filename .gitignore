@@ -1,0 +1,38 @@
+# City Bike Race — .gitignore
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.g.dart
+*.freezed.dart
+pubspec.lock
+
+# Android
+android/local.properties
+android/.gradle/
+android/app/google-services.json
+android/key.properties
+
+# iOS
+ios/Pods/
+ios/Runner/GoogleService-Info.plist
+
+# Firebase
+google-services.json
+GoogleService-Info.plist
+
+# Backend
+backend/node_modules/
+backend/.env
+backend/*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
