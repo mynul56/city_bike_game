@@ -7,6 +7,7 @@ import '../../blocs/leaderboard/leaderboard_event.dart';
 import '../../blocs/leaderboard/leaderboard_state.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
+import '../../core/router/app_router.dart';
 import '../../widgets/common/leaderboard_tile.dart';
 
 class LeaderboardScreen extends StatefulWidget {
@@ -56,7 +57,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> with SingleTicker
         backgroundColor: Colors.transparent,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
-          onPressed: () => context.pop(),
+          onPressed: () => context.canPop() ? context.pop() : context.go(AppRouter.home),
         ),
         title: const Text('LEADERBOARD', style: AppTextStyles.headlineLarge),
         bottom: TabBar(
